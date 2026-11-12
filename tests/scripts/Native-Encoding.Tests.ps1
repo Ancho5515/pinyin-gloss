@@ -9,6 +9,7 @@ $savedPythonEncoding = [Environment]::GetEnvironmentVariable('PYTHONIOENCODING',
 $fixture = 'import sys; sys.stdout.buffer.write("\u6b63\u5728\u786e\u5b9a\u8981\u8fd8\u539f\u7684\u9879\u76ee\n".encode("utf-8")); sys.stderr.buffer.write("\u9519\u8bef\u8f93\u51fa\u4e2d\u6587\n".encode("utf-8")); sys.exit(int(sys.argv[1]))'
 $pythonFixture = 'import sys; print("\u6b63\u5728\u786e\u5b9a\u8981\u8fd8\u539f\u7684\u9879\u76ee"); print("\u9519\u8bef\u8f93\u51fa\u4e2d\u6587", file=sys.stderr); sys.exit(int(sys.argv[1]))'
 function dotnet { & $pythonExe -c $fixture $nativeExitCode; $global:LASTEXITCODE = $LASTEXITCODE }
+$dotnetExecutable = 'dotnet'
 $count = 0
 try {
     foreach ($script in @('Publish','Convert-Lmt')) {

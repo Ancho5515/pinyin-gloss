@@ -21,6 +21,7 @@ internal sealed class DesktopRuntime : IDisposable
     private ReaderSupervisor? _reader; private TranslationCoordinator? _coordinator;
     private IReadOnlyDictionary<string, ITranslationProvider> _providers = new Dictionary<string, ITranslationProvider>();
     private readonly Forms.NotifyIcon _tray;
+    private readonly System.Drawing.Icon _trayIcon;
     private readonly DispatcherTimer _foregroundTimer; private readonly DispatcherTimer _maintenance;
     private CancellationTokenSource _lifetime = new(); private MainWindow? _main;
     private CandidateSnapshot? _current; private bool _demo, _dictionaryOnly, _disposed, _reconfiguring;
@@ -43,7 +44,9 @@ internal sealed class DesktopRuntime : IDisposable
             _geometryRevision++;
             try { SettingsJson.Save(SettingsPath, Settings); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetStatus("悬浮框位置未保存：" + ex.GetType().Name); }
         };
-        _tray = new() { Icon = System.Drawing.SystemIcons.Information, Text = "Pinyin Gloss", Visible = true };
+        using var icon = new System.Drawing.Icon(typeof(DesktopRuntime), "Assets.PinyinGloss.ico");
+        _trayIcon = new System.Drawing.Icon(icon, Forms.SystemInformation.SmallIconSize);
+        _tray = new() { Icon = _trayIcon, Text = "Pinyin Gloss", Visible = true };
         _tray.DoubleClick += (_, _) => Dispatch(OpenSettings);
         var menu = new Forms.ContextMenuStrip();
         void Item(string title, Action action) => menu.Items.Add(title, null, (_, _) => Dispatch(action));
@@ -283,7 +286,7 @@ internal sealed class DesktopRuntime : IDisposable
         if (_disposed) return; _disposed = true; _foregroundTimer.Stop(); _maintenance.Stop(); Invalidate(); _lifetime.Cancel();
         _textCoordinator?.Dispose(); _coordinator?.Dispose(); if (_reader != null) _ = _reader.DisposeAsync();
         foreach (var p in _providers.Values) if (p is IDisposable d) d.Dispose();
-        _tray.Visible = false; _tray.Dispose(); _overlay.Close(); _textOverlay.Close();
+        _tray.Visible = false; _tray.Dispose(); _trayIcon.Dispose(); _overlay.Close(); _textOverlay.Close();
     }
     [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(nint window);

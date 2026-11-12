@@ -14,6 +14,19 @@
 
 ## 项目边界
 
+### 2026-10-28 项目与托盘图标
+
+- 图形为蓝绿双对话气泡与白色拼音“ā”，使用内置 imagegen 生成透明 PNG；`src/PinyinGloss.Desktop/Assets/PinyinGloss.ico` 包含 16–256 像素九种尺寸。EXE 使用 ApplicationIcon，托盘从程序集嵌入资源加载同一图标，按系统 SmallIconSize 选择并持有/释放独立 Icon，不依赖外部文件。
+- Release 构建退出码 0、0 警告/0 错误；统一入口已发布到 `artifacts/validation/app-icon-20261028/published/`，后台核心 99 + Windows 202 = 301 通过、0 跳过、退出码 0，8 桌面项过滤。已核对透明通道、9 个 ICO 帧、16–128 原生尺寸、EXE 原生 256 图标；隔离生产 Runtime 托盘实测加载 24×24，30 秒后自动退出，无配置写入或模型启动。
+- 用户正常退出后，统一入口已更新正式目录，301 项后台回归通过、发布退出码 0；7 个程序文件与已验收产物完全一致，116 个模型/清单/设置/旧 ZIP 文件大小与 SHA256 均不变。新图标版已后台启动，Desktop=24840、reader=28372、CUDA worker=29404，模型健康 status=ok，设置 hash 不变。Windows-MCP 持续报告 USER_CONTROL，未取得真实任务栏局部截图；原生 HICON 导出已视觉核对。设计、提示词与验收边界见 docs/app-icon.md。
+
+### 2026-10-28 空输入框占位提示过滤
+
+- 已实测 Codex 与 Edge 中 ChatGPT 网页版的空 ProseMirror Edit：TextPattern 和 ValueValue 均包含占位提示，不能依赖 Value 为空判断。占位为 Raw 第一子节点 `placeholder`，IsContentElement/IsControlElement 均为 0，RangeFromChild 与整个输入 scope 相同；FindFirst(Children) 无法找到该非内容节点，应使用 RawViewWalker 的直接子节点接口。
+- 正文 UIA 仅在 Chrome framework、自身 TextPattern 的 Edit 满足上述完整范围占位条件时返回 NoSelection/null，在 GetText 前停止；复用原取消/清快照/收圈流程。没有占位标记的真实输入、范围不同的子节点和只读 Group 选区保留原行为，不按提示文案或进程名屏蔽，不读取 Value 全文。
+- 新增 11 场景生产 Provider 回归，修前 2 失败/9 通过、退出码 1；修后核心 99 + Windows 后台 202 = 301 通过、0 跳过、退出码 0，8 桌面项过滤。Release 构建退出码 0、0 警告/0 错误。真实 ChatGPT 网页空框经生产 Provider 与完整 TextReader 均返回 NoSelection/null；Codex 用户实际输入时仍返回 Success。窗口呈现及后续实测边界见 docs/text-translation-testing.md 的本日记录。
+- 用户正常退出后，统一 Publish 入口已完成正式目录及 `artifacts/validation/placeholder-text-20261028/published/` 更新，两次均 301 项后台通过、发布退出码 0。正式 reader SHA256 为 `7C52CD08856D1FE949EF5D1077D56E09F3B2C4ECC0749527E9E69124923C7EB3`，两处 Core hash 一致；116 个 LLM/清单/旧 ZIP/设置文件的完整大小与 SHA256 均不变。新版已后台启动，Desktop=44464、reader=34696、CUDA worker=43616，模型健康接口 status=ok，启动后设置仍不变。Windows-MCP 持续报告 USER_CONTROL，本轮未代为输入或发送消息。
+
 ### 2026-10-26 统一构建与目录发布入口
 
 - 系统 `dotnet` 当前只有 SDK 9.0.302，不能满足 global.json 的 10.0.100/latestFeature。仓库内 `artifacts/toolchain/dotnet/dotnet.exe --version` 实测为 10.0.302，可直接构建，不降低目标框架或修改 global.json。

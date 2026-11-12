@@ -63,6 +63,58 @@ public class TextRangeTests
     }
 
     [Theory]
+    [InlineData("placeholder", false, TextReadStatus.NoSelection)]
+    [InlineData("placeholder", true, TextReadStatus.NoSelection)]
+    [InlineData("typed", false, TextReadStatus.Success)]
+    [InlineData("typed", true, TextReadStatus.Success)]
+    [InlineData("partial", false, TextReadStatus.Success)]
+    [InlineData("outside", false, TextReadStatus.Success)]
+    [InlineData("content", false, TextReadStatus.Success)]
+    [InlineData("control", false, TextReadStatus.Success)]
+    [InlineData("other-class", false, TextReadStatus.Success)]
+    [InlineData("group", true, TextReadStatus.Success)]
+    [InlineData("other-framework", false, TextReadStatus.Success)]
+    public void Only_an_entire_placeholder_range_is_suppressed_and_real_text_is_preserved(
+        string scenario, bool selected, TextReadStatus expected)
+    {
+        const string input = "和 Codex 一起工作";
+        var document = new TextDocument(input);
+        document.Selection = new TextRange(document, 0, selected ? input.Length : 0);
+        document.ChildRange = new TextRange(document, 0, scenario == "partial" ? 3 : scenario == "outside" ? input.Length + 1 : input.Length);
+        var controlType = scenario == "group" ? 50026 : 50004;
+        var focused = Stub<UIA.IUIAutomationElement>((name, args) => name switch
+        {
+            "get_CurrentControlType" => controlType,
+            "get_CurrentIsPassword" => 0,
+            "get_CurrentHasKeyboardFocus" => 1,
+            "GetCurrentPattern" => (int)args![0]! == 10014 ? document : null,
+            _ => throw new NotSupportedException(name)
+        });
+        var placeholder = Stub<UIA.IUIAutomationElement>((name, _) => name switch
+        {
+            "get_CurrentClassName" => scenario == "other-class" ? "paragraph" : "placeholder",
+            "get_CurrentIsContentElement" => scenario == "content" ? 1 : 0,
+            "get_CurrentIsControlElement" => scenario == "control" ? 1 : 0,
+            _ => throw new NotSupportedException(name)
+        });
+        var walker = Stub<UIA.IUIAutomationTreeWalker>((name, args) =>
+        {
+            Assert.Equal("GetFirstChildElement", name);
+            Assert.Same(focused, args![0]);
+            return scenario == "typed" ? null : placeholder;
+        });
+        var automation = Stub<UIA.IUIAutomation>((name, _) => name == "get_RawViewWalker" ? walker : throw new NotSupportedException(name));
+        var target = new ResolvedTextTarget(focused, 1, 0, 1, "test-editor", "",
+            scenario == "other-framework" ? "test" : "Chrome", controlType, "test", false);
+
+        var result = new UiaTextProvider(automation).Capture(target, new(true, true, false), default);
+
+        Assert.Equal(expected, result.Status);
+        if (expected == TextReadStatus.Success) Assert.Equal(input, result.Capture?.Text);
+        else { Assert.Null(result.Capture); Assert.Empty(document.ReadLimits); }
+    }
+
+    [Theory]
     [InlineData(4, 4)]
     [InlineData(11, 11)]
     [InlineData(6, 8)]

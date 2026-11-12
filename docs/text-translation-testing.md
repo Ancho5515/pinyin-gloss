@@ -1,6 +1,34 @@
 # 句子与选区翻译测试
 
-更新：2026-10-26。右下角正文框与微软候选释义框独立。本文区分真实桌面、真实模型与自动回归；未测项不计通过。
+更新：2026-10-28。右下角正文框与微软候选释义框独立。本文区分真实桌面、真实模型与自动回归；未测项不计通过。
+
+## 2026-10-28 空输入框不翻译占位提示
+
+用户截图中，空 Codex 输入框的“和 Codex 一起工作”被作为当前句翻译；用户随后要求一并覆盖 ChatGPT 网页版。真实只读诊断确认，两者均为 Chrome framework 的 ProseMirror Edit，自身提供 TextPattern；TextPattern 和 ValueValue 均包含占位文字，不能把 Value 为空当作空框依据。Raw 第一子节点为 `placeholder` Group，IsContentElement/IsControlElement 均为 0，RangeFromChild 与整个输入 scope 相同。FindFirst(Children) 找不到该非内容节点，需使用 RawViewWalker 直接子节点接口。
+
+UiaTextProvider 在原 scope 校验后，仅对自身提供 TextPattern 的 Chrome/Edit 检查上述占位节点和完整范围。命中时在 GetText 前返回 NoSelection/null，复用原取消任务、清旧快照和收圈流程。没有标记的真实输入、非 Chrome 控件、只读 Group，以及占位范围不等于整个 scope 的情况继续原采集；不按提示文案或应用名屏蔽，不获取 Value 全文，也不扫描其他页面或祖先正文。
+
+证据目录：`artifacts/validation/placeholder-text-20261028/`。命令使用仓库 .NET 10.0.302，测试在普通 Windows 会话中执行；自动回归使用 UIA 元素/范围替身，真实诊断仅记录元数据、状态和长度，不输出任意正文。
+
+| 命令 | 结果 |
+| --- | --- |
+| `dotnet test tests/PinyinGloss.Windows.Tests/PinyinGloss.Windows.Tests.csproj -c Release --no-build --no-restore --filter FullyQualifiedName~Only_an_entire_placeholder_range_is_suppressed_and_real_text_is_preserved --logger trx --results-directory artifacts/validation/placeholder-text-20261028/marker-before` | 修前 2 失败、9 通过，退出码 1；整个 scope 为占位的句子/选区场景期望 NoSelection，实际 Success |
+| `dotnet build PinyinGloss.sln -c Release --no-restore -m:1 -p:UseSharedCompilation=false` | marker-build.log：退出码 0、0 警告/0 错误 |
+| `dotnet test PinyinGloss.sln -c Release --no-build --no-restore -m:1 --filter 'Category!=InteractiveDesktop&Category!=DesktopCapture' --logger trx --results-directory artifacts/validation/placeholder-text-20261028/marker-after` | 核心 99 + Windows 后台 202 = 301 通过，0 跳过、退出码 0；8 桌面项过滤 |
+| `pwsh -NoProfile -File scripts/Publish.ps1 -BackgroundOnly -OutputDirectory artifacts/validation/placeholder-text-20261028/published` | marker-publish.log：系统 SDK 9 首次失败后统一入口切换仓库 SDK；再次 301 项后台通过，Desktop/reader 自包含目录发布退出码 0 |
+| `pwsh -NoProfile -File scripts/Publish.ps1 -BackgroundOnly` | formal-publish.log：确认主程序与 reader 均退出后更新正式目录；核心 99 + Windows 后台 202 = 301 通过，正式目录发布退出码 0 |
+
+11 场景覆盖整个占位范围、真正输入相同文字、句子与选区、部分范围、越界范围、内容/控件节点、其他 class、只读 Group 和其他 framework。仅完整占位场景停止且未调用 GetText，其余仍读取真实文本。
+
+真实证据：`probe-placeholder-range.jsonl` 确认 Codex 空框 scope 长度 13，原 Provider 返回 Success；`probe-fixed-empty.jsonl` 在用户实际输入新问题时记录修后 Provider 仍返回 Success、长度 30，未记录原文；`probe-web-confirmed.jsonl` 确认用户保持为空的 ChatGPT 网页框 scope 长度 11，相同占位节点覆盖整个 scope，修后 Provider 返回 NoSelection/null，完整生产 TextReader 也返回 NoSelection/null，不产生正文快照。
+
+Windows-MCP 持续报告 USER_CONTROL，未执行桌面输入；浏览器接口未附着，未通过它修改页面。正式目录已完成更新与启动。网页真实输入/清空、Codex 空框修后结果及完整窗口/模型链路仍需分别核对，不能把后台回归或健康检查等同于这些交互已通过。
+
+独立更新目录为 `artifacts/validation/placeholder-text-20261028/published/`。`marker-package-check.json` 核对 Reader 与本轮 win-x64 构建一致，Desktop EXE/DLL、Core、Providers 和 reader EXE 与正式目录相同，只有 reader DLL/PDB 不同，两处 Core SHA256 一致；没有复制模型或本机清单，没有修改旧 ZIP。
+
+正式更新前已确认 Desktop/reader 运行数量为 0，旧 reader DLL/PDB 保留于 `before-formal-update/`。更新后正式 reader SHA256 为 `7C52CD08856D1FE949EF5D1077D56E09F3B2C4ECC0749527E9E69124923C7EB3`，7 个程序文件与已验证产物一致，两处 Core hash 一致。`formal-protected-before/after.json` 完整核对 113 个 LLM 文件、模型清单、旧 ZIP 和设置，共 116 个文件的大小及 SHA256，全部不变。
+
+新版通过正式 exe 的 `--background` 启动，Desktop=44464，所属 reader=34696、CUDA llama-server=43616，实际路径均位于正式目录；本机模型 `/health` 返回 `status=ok`，启动后设置 SHA256 仍不变。证据为 `formal-start.json`、`formal-running.json` 和 `formal-model-health.json`。后台启动不激活主界面，不替代占位提示清除后的现场窗口验收。
 
 ## 2026-10-26 仅成功译文展开，详情复用原状态栏
 

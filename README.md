@@ -20,7 +20,7 @@
 
 ## 快速开始
 
-环境：Windows x64，普通桌面会话。开发构建需要 PowerShell 7（`pwsh`）和 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)。自包含发布包不需要预装 .NET。当前不承诺安全桌面、管理员应用或任何尚未验证的 Windows build。
+环境：Windows x64，普通桌面会话。源码发布需要 PowerShell 7（`pwsh`）。发布脚本会自动查找或安装 .NET 10 SDK。自包含发布包不需要预装 .NET。当前不承诺安全桌面、管理员应用或任何尚未验证的 Windows build。
 
 ```powershell
 git clone https://github.com/Ancho5515/pinyin-gloss.git
@@ -29,7 +29,7 @@ cd pinyin-gloss
 ./artifacts/pinyin-gloss-win-x64/PinyinGloss.Desktop.exe
 ```
 
-若 PowerShell 策略阻止脚本，可使用你通常的本地脚本执行方式；无需更改全机策略。`Publish.ps1` 先用当前 dotnet 运行测试，遇到明确的工具或 SDK 环境错误才切换已有仓库 SDK 并重试一次，再将主程序、读取器及文档发布到 `artifacts/pinyin-gloss-win-x64/`，不生成 ZIP。CI 只执行构建和测试，不生成安装包。GitHub 手动发布入口见 [Actions 规则](docs/actions.md)。
+若 PowerShell 策略阻止脚本，可使用你通常的本地脚本执行方式；无需更改全机策略。发布脚本先选择 SDK，再运行测试并发布到 `artifacts/pinyin-gloss-win-x64/`。CI 只执行构建和测试。GitHub 手动发布入口见 [Actions 规则](docs/actions.md)。
 
 1. 打开“概览”，运行真实候选诊断；切换微软拼音，在记事本键入拼音并保持候选窗可见。
 2. 若诊断没有识别候选，查看 [Windows 验收清单](docs/windows-validation.md)。候选读取只接受受保护的微软输入宿主和明确标识的候选容器。
@@ -108,7 +108,9 @@ Windows 统一构建和目录发布入口，在仓库根目录执行：
 pwsh -NoProfile -File .\scripts\Publish.ps1 -BackgroundOnly
 ```
 
-脚本先直接使用当前 dotnet，正常运行不切换工具链；原生命令的输出临时统一为 UTF-8，避免中文乱码。只有找不到命令、SDK 不匹配或运行时缺失等明确环境错误时，才临时切换到已有的 `artifacts/toolchain/dotnet` 并重试一次。编译、测试或网络错误直接停止，保留原始输出；缺少可用 SDK 时明确报错，不自动下载。项目要求 .NET 10。脚本按 Release 测试并发布自包含的 Windows x64 主程序、读取器、文档和模型准备脚本，只输出目录，不创建或修改 ZIP；执行结束恢复调用者的编码、工具链环境与工作目录。`-BackgroundOnly` 排除可见窗口和桌面采集测试，省略时仍运行完整 Windows 测试。
+脚本优先使用 `DEVTOOLS_ROOT` 下的 `dotnet-10.0.403-x64`。当前进程没有设置 `DEVTOOLS_ROOT` 时，读取 Windows 用户级同名变量。共享目录不可用时，查找 `PATH` 中 10.0.403 或更新的 .NET 10 x64 SDK，其次复用项目的 `artifacts/toolchain/dotnet-10.0.403-x64`。首次缺少可用 SDK 时，脚本从微软下载固定版 ZIP，验证 SHA512 后安装并清理 ZIP。
+
+脚本按 Release 测试并发布自包含的 Windows x64 主程序、读取器、文档和模型准备脚本。编译、测试或还原错误会停止发布并保留原始输出。原生命令使用 UTF-8 输出，结束后恢复调用者的编码和工作目录。`-BackgroundOnly` 排除可见窗口和桌面采集测试。
 
 默认输出为 `artifacts/pinyin-gloss-win-x64/`。重复发布会覆盖更新程序和文档，原位保留已有 `LLM/`、`llm-installation.json` 及其他数据，无需移动旧目录或重新下载模型。发布前先退出 Pinyin Gloss；同目录程序仍在运行时脚本会明确停止。也可用 `-OutputDirectory artifacts/pinyin-gloss-build` 指定仓库 `artifacts` 内的其他目录。
 

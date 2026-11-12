@@ -28,6 +28,14 @@ internal sealed class UiaTextProvider(UIA.IUIAutomation automation) : ITextProvi
         try { scope = UiaActiveTextScope.Create(text, focused, owns); }
         catch (Exception error) when (error is COMException or InvalidOperationException or ArgumentException && error.HResult != unchecked((int)0x80070005))
         { return new(TextReadStatus.InvalidTextScope, null, Id, "RangeFromChild", error.HResult); }
+        // Chromium 可把占位节点同时暴露为 Text/Value；只排除覆盖整个输入范围的非正文占位节点。
+        if (owns && focused.CurrentControlType == 50004 && target.FrameworkId == "Chrome")
+        {
+            var child = automation.RawViewWalker.GetFirstChildElement(focused);
+            if (child is { CurrentClassName: "placeholder", CurrentIsContentElement: 0, CurrentIsControlElement: 0 } &&
+                text.RangeFromChild(child).Compare(scope.Range) != 0)
+                return Result(TextReadStatus.NoSelection);
+        }
         var selections = request.Selection ? text.GetSelection() : null;
         if (selections?.Length > 1) return Result(TextReadStatus.MultipleSelections);
         if (selections?.Length == 1 && !Empty(selections.GetElement(0)))
